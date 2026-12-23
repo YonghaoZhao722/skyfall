@@ -116,19 +116,30 @@ final class ModelsLockTests: XCTestCase {
             .deletingLastPathComponent() // swift
             .deletingLastPathComponent() // repo root
         let lock = try ModelsLock.load(url: repoRoot.appendingPathComponent("config/models.lock"))
-        // The app loads this one name: what onboarding downloads has to match.
-        XCTAssertEqual(lock.model.map(\.dest), [SkyfallCore.LITERT_MODEL_FILENAME])
+        // The app loads this one name on macOS 27+ (NPU).
+        XCTAssertEqual(lock.model.map(\.dest), [SkyfallCore.LITERT_COREAI_MODEL_FILENAME])
         // Another file under the version of the first model would be offered as
         // an update to itself, and its download would go on with the old bytes.
         let model = try XCTUnwrap(lock.model.first)
         XCTAssertEqual(model.sha256 == InstalledModel.first.sha256, model.version == InstalledModel.firstVersion)
         XCTAssertEqual(model.sha256 == InstalledModel.first.sha256, model.id == "gemma-4-E2B-skyfall_coreai_4k")
-        XCTAssertEqual(lock.qwen3ASR.map(\.id), ["qwen3-asr-0.6b-int8"])
-        XCTAssertEqual(
-            lock.qwen3ASRStack.map(\.id),
-            ["sherpa-onnx-runtime", "silero-vad-v5", "qwen3-asr-0.6b-int8"]
-        )
-        for artifact in lock.artifacts {
+        let gpuLock = try ModelsLock.load(url: repoRoot.appendingPathComponent("config/models-macos26.lock"))
+        // The app loads this one name on macOS 26 (Metal GPU).
+        XCTAssertEqual(gpuLock.model.map(\.dest), [SkyfallCore.LITERT_GPU_MODEL_FILENAME])
+        let activeLock = try ModelsLock.bundledOrRepo()
+        XCTAssertEqual(activeLock.model.map(\.dest), [SkyfallCore.LITERT_MODEL_FILENAME])
+        for manifest in [lock, gpuLock] {
+            XCTAssertEqual(manifest.qwen3ASR.map(\.id), ["qwen3-asr-0.6b-int8"])
+            XCTAssertEqual(
+                manifest.qwen3ASRStack.map(\.id),
+                ["sherpa-onnx-runtime", "silero-vad-v5", "qwen3-asr-0.6b-int8"]
+            )
+        }
+        // Speech, TTS, and multilingual ASR entries must stay in sync across both manifests.
+        XCTAssertEqual(gpuLock.voice, lock.voice)
+        XCTAssertEqual(gpuLock.tts, lock.tts)
+        XCTAssertEqual(gpuLock.qwen3ASR, lock.qwen3ASR)
+        for artifact in lock.artifacts + gpuLock.artifacts {
             XCTAssertFalse(artifact.id.isEmpty)
             XCTAssertFalse(artifact.url.isEmpty)
             // The updater reads every release of the app's repository, and one

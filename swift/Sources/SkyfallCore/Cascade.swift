@@ -347,7 +347,10 @@ func arithmeticInstantPlan(_ task: String, elements: [Element]) -> InstantPlan? 
     guard Set((first + second).map(String.init)).isSubset(of: labels),
         !labels.isDisjoint(with: ["+", "Add"]), !labels.isDisjoint(with: ["=", "Equals"])
     else { return nil }
-    let keys = first.map(String.init) + ["+"] + second.map(String.init) + ["="]
+    var keys: [String] = first.map(String.init)
+    keys.append("+")
+    keys.append(contentsOf: second.map(String.init))
+    keys.append("=")
     var steps: [PlannedAction] = keys.map { .press(KeyCombo(modifiers: [], key: $0)) }
     // The key reads "Clear" while something unfinished is on the display and
     // "All Clear" otherwise. Without this, 7 on the display makes it 77 + 4.

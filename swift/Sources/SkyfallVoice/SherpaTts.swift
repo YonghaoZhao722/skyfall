@@ -207,12 +207,15 @@ public actor SherpaTtsEngine {
         options.silence_scale = 1
         // The callback only polls cancellation. Read the waveform once, from
         // the returned audio, never retaining a borrowed callback pointer.
+        let generateFn = model.tts.generate
+        let ttsHandle = model.handle
+        let context = Unmanaged.passUnretained(self).toOpaque()
         let result = text.withCString {
-            model.tts.generate(model.handle, $0, &options, { _, _, _, context in
+            generateFn(ttsHandle, $0, &options, { _, _, _, context in
                 guard let context else { return 0 }
                 let engine = Unmanaged<SherpaTtsEngine>.fromOpaque(context).takeUnretainedValue()
                 return engine.cancelled.load(ordering: .relaxed) ? 0 : 1
-            }, Unmanaged.passUnretained(self).toOpaque())
+            }, context)
         }
         defer { if let result { model.tts.destroyAudio(result) } }
         guard !cancelled.load(ordering: .relaxed) else { throw CancellationError() }

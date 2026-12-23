@@ -1,6 +1,7 @@
 import Foundation
 import SkyfallCore
 import SkyfallL10n
+import SkyfallLiteRT
 
 // ---------------------------------------------------------------------------
 // ModelPreparer — the prepare step: load the downloaded model and run one

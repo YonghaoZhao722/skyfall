@@ -231,9 +231,8 @@ final class MicSource: @unchecked Sendable {
         self.setup = setup
         // Before the format is read: it is the device's.
         if let device = setup.device {
-            try input.withAUAudioUnit { unit in
-                if unit.deviceID != device { try unit.setDeviceID(device) }
-            }
+            let unit = input.auAudioUnit
+            if unit.deviceID != device { try unit.setDeviceID(device) }
         }
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw MicError.noInputFormat }

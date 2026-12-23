@@ -20,7 +20,7 @@ public struct UILanguage: RawRepresentable, Hashable, Sendable {
     public static var available: [UILanguage] {
         let bundled = Bundle.module.localizations
             .filter { $0 != "Base" }
-            .map { UILanguage(rawValue: $0) }
+            .map { UILanguage(rawValue: canonicalBCP47($0)) }
         var seen = Set<UILanguage>()
         let unique = bundled.filter { seen.insert($0).inserted }
         let sorted = unique.sorted { lhs, rhs in
@@ -29,6 +29,23 @@ public struct UILanguage: RawRepresentable, Hashable, Sendable {
             return lhs.rawValue.localizedStandardCompare(rhs.rawValue) == .orderedAscending
         }
         return sorted.isEmpty ? [.english] : sorted
+    }
+
+    /// Restore standard BCP-47 subtag casing (e.g. `"zh-hans"` -> `"zh-Hans"`):
+    /// SwiftPM 6.2 lowercases `.lproj` directory names when copying resources.
+    private static func canonicalBCP47(_ identifier: String) -> String {
+        let parts = identifier.replacingOccurrences(of: "_", with: "-").split(separator: "-").map(String.init)
+        guard !parts.isEmpty else { return identifier }
+        return parts.enumerated().map { index, subtag in
+            if index == 0 { return subtag.lowercased() }
+            if subtag.count == 4, subtag.allSatisfy(\.isLetter) {
+                return subtag.prefix(1).uppercased() + subtag.dropFirst().lowercased()
+            }
+            if subtag.count == 2, subtag.allSatisfy(\.isLetter) {
+                return subtag.uppercased()
+            }
+            return subtag
+        }.joined(separator: "-")
     }
 
     public var locale: Locale {

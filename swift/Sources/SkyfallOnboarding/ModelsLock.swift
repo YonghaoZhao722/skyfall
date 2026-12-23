@@ -1,6 +1,7 @@
 import Foundation
 import SkyfallCore
 import SkyfallL10n
+import SkyfallLiteRT
 
 // ---------------------------------------------------------------------------
 // models.lock — the committed download manifest: every artifact Skyfall
@@ -146,14 +147,23 @@ public struct ModelsLock: Equatable, Sendable {
 
     /// The committed lock: `SKYFALL_MODELS_LOCK` when set (the autopilot's
     /// fake lock), the bundle's copy when running from one, else
-    /// `<repo>/config/models.lock`.
+    /// `<repo>/config/models.lock` (or `models-macos26.lock` when using the
+    /// Metal GPU backend on macOS 26).
     public static func bundledOrRepo() throws -> ModelsLock {
         if let override = ProcessInfo.processInfo.environment["SKYFALL_MODELS_LOCK"],
            !override.isEmpty {
             return try load(url: URL(fileURLWithPath: override))
         }
+        let lockBase = defaultTextBackend() == "npu" ? "models" : "models-macos26"
+        if let url = Bundle.main.url(forResource: lockBase, withExtension: "lock") {
+            return try load(url: url)
+        }
         if let url = Bundle.main.url(forResource: "models", withExtension: "lock") {
             return try load(url: url)
+        }
+        let repoFile = SkyfallCore.repoRoot().appendingPathComponent("config/\(lockBase).lock")
+        if FileManager.default.fileExists(atPath: repoFile.path) {
+            return try load(url: repoFile)
         }
         return try load(url: SkyfallCore.repoRoot().appendingPathComponent("config/models.lock"))
     }

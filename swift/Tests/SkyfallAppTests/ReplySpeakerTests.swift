@@ -535,8 +535,9 @@ import Testing
         try await output.waitForBuffers(2)
         // AVAudioEngine posts off the main actor. Only the object's identity
         // is used by the posting thread.
-        let audio = output.audio
-        let change = Task.detached { center.post(name: .AVAudioEngineConfigurationChange, object: audio) }
+        struct AudioBox: @unchecked Sendable { let value: AVAudioEngine }
+        let audio = AudioBox(value: output.audio)
+        let change = Task.detached { center.post(name: .AVAudioEngineConfigurationChange, object: audio.value) }
         output.callbacks[0]()
         await change.value
         output.callbacks[1]()

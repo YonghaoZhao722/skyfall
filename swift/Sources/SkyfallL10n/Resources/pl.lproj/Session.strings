@@ -115,6 +115,7 @@
 // Model badge, pointer and banner
 "model.title" = "Model lokalny";
 "model.backend" = "Dekodowanie NPU / obraz GPU";
+"model.backend.gpu" = "Dekodowanie Metal GPU / obraz GPU";
 "model.network" = "Bez zapytań sieciowych";
 "model.hint" = "Plik modelu, zaplecze i gwarancja pracy bez sieci";
 "pointer.label" = "Podgląd wskaźnika";

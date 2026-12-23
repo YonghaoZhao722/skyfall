@@ -40,7 +40,7 @@ struct StartAtLoginSection: View {
 
     var body: some View {
         Section(l10n.string("startup.title", table: .settings)) {
-            Toggle(isOn: Binding(get: { status == .on }, set: change)) {
+            Toggle(isOn: Binding(get: { status == .on }, set: { change($0) })) {
                 Text(l10n.string("startup.login", table: .settings))
                 if status == .needsApproval {
                     Text(l10n.string("startup.disabled", table: .settings))
@@ -262,7 +262,7 @@ struct MicrophoneRows: View {
     @State private var inputs = AudioInputs.available()
 
     var body: some View {
-        Picker(selection: Binding(get: { chosen }, set: change)) {
+        Picker(selection: Binding(get: { chosen }, set: { change($0) })) {
             Text(l10n.string("voice.default", table: .settings)).tag(String?.none)
             Divider()
             ForEach(inputs) { Text($0.name).tag(Optional($0.id)) }
@@ -309,7 +309,7 @@ struct SpeechLanguageRow: View {
     @State private var languages: [String] = []
 
     var body: some View {
-        Picker(selection: Binding(get: { chosen }, set: change)) {
+        Picker(selection: Binding(get: { chosen }, set: { change($0) })) {
             ForEach(choices, id: \.self) { Text(Self.name($0, l10n: l10n)).tag($0) }
         } label: {
             Text(l10n.string("voice.language", table: .settings))
@@ -759,7 +759,7 @@ struct HistorySections: View {
                 Text(l10n.string("history.save", table: .settings))
                 Text(l10n.string("history.save.detail", table: .settings))
             }
-            Picker(l10n.string("history.keep", table: .settings), selection: Binding(get: { days }, set: keep)) {
+            Picker(l10n.string("history.keep", table: .settings), selection: Binding(get: { days }, set: { keep($0) })) {
                 Text(l10n.string("history.forever", table: .settings)).tag(Int?.none)
                 Text(dayCount(90)).tag(Optional(90))
                 Text(dayCount(30)).tag(Optional(30))

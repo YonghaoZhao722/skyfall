@@ -1,0 +1,76 @@
+# The models Skyfall downloads during onboarding on macOS 26 (Metal GPU backend).
+#
+# On macOS 27+, Skyfall uses config/models.lock (Core AI NPU fine-tune).
+# On macOS 26 (where Apple's CoreAI framework is unavailable), Skyfall falls
+# back to LiteRT-LM's Metal GPU backend with Google's official Gemma 4 E2B
+# LiteRT-LM bundle. Speech, TTS and Qwen3-ASR entries mirror config/models.lock.
+
+[model]
+id: gemma-4-E2B-it-gpu
+name: Gemma 4 E2B (Metal GPU, macOS 26)
+dest: gemma-4-E2B-it.litertlm
+url: https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/c6a1202a829ddd234650c1adaebfa7215c935c8b/gemma-4-E2B-it.litertlm
+sha256: 3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415
+bytes: 2481831936
+license: Apache-2.0
+license_url: https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm
+gated: false
+
+[voice]
+id: sherpa-onnx-runtime
+name: sherpa-onnx runtime (macOS arm64, shared)
+dest: voice/sherpa-onnx
+url: https://github.com/PycKamil/skyfall-models/releases/download/speech-1/sherpa-onnx-v2.0.4-osx-arm64-shared.tar.bz2
+sha256: c90764fa60b1a9df34e67e2770a41d1f55e7e412c0f8a38cf43415b5ab8e028e
+bytes: 32212661
+license: Apache-2.0
+license_url: https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE
+gated: false
+archive: sherpa-onnx-v2.0.4-osx-arm64-shared.tar.bz2
+
+id: parakeet-tdt-0.6b-v3-int8
+name: Parakeet TDT 0.6B v3 (int8)
+dest: voice
+url: https://github.com/PycKamil/skyfall-models/releases/download/speech-1/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2
+sha256: a2bc508667e1016024d4a335627c1f3d866a0b9e70a2279fed299b18e756e3d1
+bytes: 488251891
+license: CC-BY-4.0 (model weights), Apache-2.0 (packaging)
+license_url: https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE
+gated: false
+archive: sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2
+
+id: silero-vad-v5
+name: Silero VAD v5
+dest: voice/silero_vad_v5.onnx
+url: https://github.com/PycKamil/skyfall-models/releases/download/speech-1/silero_vad_v5.onnx
+sha256: 6b99cbfd39246b6706f98ec13c7c50c6b299181f2474fa05cbc8046acc274396
+bytes: 2313101
+license: MIT
+license_url: https://github.com/snakers4/silero-vad/blob/master/LICENSE
+gated: false
+
+# Optional spoken replies, installed only from Settings > Models.
+[tts]
+id: kokoro-multi-lang-v1_1
+name: Kokoro v1.1-zh (Chinese & English neural TTS)
+dest: voice
+url: https://github.com/PycKamil/skyfall-models/releases/download/speech-1/kokoro-multi-lang-v1_1.tar.bz2
+sha256: b78e1ac42b852e839cceaafbe88f66806bf5860992d1d7b9a3f2ad1198427aed
+bytes: 364855331
+license: Apache-2.0
+license_url: https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh
+gated: false
+archive: kokoro-multi-lang-v1_1.tar.bz2
+
+# Optional multilingual speech engine (Mandarin, English and mixed speech).
+[qwen3asr]
+id: qwen3-asr-0.6b-int8
+name: Qwen3-ASR 0.6B (Multilingual, int8)
+dest: voice
+url: https://github.com/PycKamil/skyfall-models/releases/download/speech-2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2
+sha256: 393f8a14e2f5fb96746aaab342997a40641001fbd5bf9592a080a8329178ee96
+bytes: 878702423
+license: Apache-2.0
+license_url: https://github.com/QwenLM/Qwen3-ASR/blob/main/LICENSE
+gated: false
+archive: sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2

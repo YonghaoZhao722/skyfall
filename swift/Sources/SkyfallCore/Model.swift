@@ -442,8 +442,14 @@ public func modelRoot() -> URL {
     return support.appendingPathComponent("Skyfall/models", isDirectory: true)
 }
 
-/// The file name of the model (Gemma 4 E2B fine-tuned for Skyfall) inside the model root.
-public let LITERT_MODEL_FILENAME = "gemma-4-E2B-skyfall_coreai_4k.litertlm"
+/// The file name of the Core AI fine-tuned model (macOS 27+ NPU).
+public let LITERT_COREAI_MODEL_FILENAME = "gemma-4-E2B-skyfall_coreai_4k.litertlm"
+/// The file name of the official Metal GPU model (macOS 26 fallback).
+public let LITERT_GPU_MODEL_FILENAME = "gemma-4-E2B-it.litertlm"
+/// The file name of the model inside the model root for the active backend.
+public let LITERT_MODEL_FILENAME = defaultTextBackend() == "npu"
+    ? LITERT_COREAI_MODEL_FILENAME
+    : LITERT_GPU_MODEL_FILENAME
 public let DEFAULT_LITERT_MODEL = "models/\(LITERT_MODEL_FILENAME)"
 
 /// Spawn the in-process FFI backend. `litertLib`/`dispatchDir` override the
@@ -596,7 +602,7 @@ private extension Interrupt {
 private struct InferencePaths {
     var model: URL
     var libPath: URL
-    var dispatchDir: URL
+    var dispatchDir: URL?
     var speculativeDecoding: Bool
 }
 
@@ -648,7 +654,7 @@ private func inferenceLoop(paths: InferencePaths, requests: Mailbox<ModelRequest
                 do {
                     let loaded = try Engine(
                         model: paths.model.path,
-                        dispatchDir: paths.dispatchDir.path,
+                        dispatchDir: paths.dispatchDir?.path,
                         libPath: paths.libPath.path,
                         speculativeDecoding: speculativeDecoding
                     )
@@ -1122,7 +1128,9 @@ public final class FfiModel: Model {
             throw SkyfallError("model not found: \(model.path) (pass --model)")
         }
         let libPath = try resolveLibPath(override: libOverride)
-        let dispatchDir = try resolveDispatchDir(override: dispatchOverride)
+        let dispatchDir: URL? = defaultTextBackend() == "npu"
+            ? try resolveDispatchDir(override: dispatchOverride)
+            : nil
 
         let requests = Mailbox<ModelRequest>()
         let responses = Mailbox<ModelResponse>()
@@ -1362,6 +1370,8 @@ public func resolveLibPath(override: URL?) throws -> URL {
         let bundled = frameworks.appendingPathComponent("liblitert-lm.dylib")
         if FileManager.default.fileExists(atPath: bundled.path) { return bundled }
     }
+    let runtimeBuildPath = repoRoot().appendingPathComponent("build/runtime/lib/liblitert-lm.dylib")
+    if FileManager.default.fileExists(atPath: runtimeBuildPath.path) { return runtimeBuildPath }
     let defaultPath = repoRoot().appendingPathComponent(DEFAULT_LIB_RELPATH)
     if FileManager.default.fileExists(atPath: defaultPath.path) { return defaultPath }
     throw SkyfallError(

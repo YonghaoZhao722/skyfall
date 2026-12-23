@@ -145,8 +145,9 @@ stapled ticket.
    all, and one it can't parse stops updates for everybody. Model files go to
    `PycKamil/skyfall-models`.
 3. Notes: what changed (`CHANGELOG.md`), the model the onboarding downloads
-   (Gemma 4 E2B Skyfall, ~3.2 GB, Apache-2.0), macOS 27 requirement, and the
-   verification commands below.
+   (Gemma 4 E2B Skyfall, ~3.2 GB on macOS 27+, or Gemma 4 E2B ~2.5 GB on
+   experimental macOS 26 Metal GPU, Apache-2.0), macOS 27+ requirement
+   (macOS 26 experimental), and the verification commands below.
 
 CI (`release.yml`) runs the same scripts when the signing secrets exist; the
 expected secret names are documented in `.github/workflows/release.yml`.

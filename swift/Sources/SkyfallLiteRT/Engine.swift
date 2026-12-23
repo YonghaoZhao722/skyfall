@@ -111,17 +111,47 @@ public func withDrafterFallback<T>(
     return (try create(false), false)
 }
 
-/// A loaded engine: one `.litertlm` model, NPU text, GPU vision, CPU audio.
+/// Whether the running macOS provides Apple's CoreAI framework (macOS 27.0+).
+public func supportsAppleCoreAI() -> Bool {
+    if #available(macOS 27.0, *) {
+        return FileManager.default.fileExists(atPath: "/System/Library/Frameworks/CoreAI.framework")
+    }
+    return false
+}
+
+/// Text backend to use for LiteRT-LM inference: `SKYFALL_BACKEND` env override
+/// (`npu`, `gpu`, or `cpu`), else `"npu"` on macOS 27+ with CoreAI, else `"gpu"`
+/// (Metal) on macOS 26.
+public func defaultTextBackend() -> String {
+    if let override = ProcessInfo.processInfo.environment["SKYFALL_BACKEND"]?
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+        .lowercased(),
+        ["npu", "gpu", "cpu"].contains(override)
+    {
+        return override
+    }
+    return supportsAppleCoreAI() ? "npu" : "gpu"
+}
+
+/// A loaded engine: one `.litertlm` model, NPU (macOS 27+) or Metal GPU (macOS 26)
+/// text, GPU vision, CPU audio.
 public final class Engine {
     public let lib: LitertLib
     private let engine: UnsafeMutableRawPointer
 
-    /// `settings_create(model, "npu", "gpu", "cpu")` + dispatch dir + 4096 max
-    /// tokens, then `engine_create` — the configuration the cascade runs with.
+    /// `settings_create(model, textBackend, "gpu", "cpu")` + optional dispatch
+    /// dir (for NPU) + 4096 max tokens, then `engine_create` — the configuration
+    /// the cascade runs with.
     /// The cache directory is a stable per-model `litert-cache/` next to the
     /// model file: without it the runtime compiles the decode graph into a
     /// fresh `$TMPDIR/litert_coreai_*` folder per process.
-    public init(model: String, dispatchDir: String, libPath: String, speculativeDecoding: Bool = true) throws {
+    public init(
+        model: String,
+        dispatchDir: String?,
+        libPath: String,
+        speculativeDecoding: Bool = true,
+        textBackend: String = defaultTextBackend()
+    ) throws {
         let lib = try LitertLib.open(path: libPath)
         self.lib = lib
 
@@ -131,26 +161,28 @@ public final class Engine {
         )
         engine = try withDrafterFallback(speculativeDecoding: speculativeDecoding) {
             try Engine.create(
-                lib, model: model, dispatchDir: dispatchDir, cacheDir: cacheDir, speculativeDecoding: $0
+                lib, model: model, dispatchDir: dispatchDir, cacheDir: cacheDir,
+                textBackend: textBackend, speculativeDecoding: $0
             )
         }.created
     }
 
     /// Settings of its own for each try: what a failed one left behind is gone.
     private static func create(
-        _ lib: LitertLib, model: String, dispatchDir: String, cacheDir: String, speculativeDecoding: Bool
+        _ lib: LitertLib, model: String, dispatchDir: String?, cacheDir: String,
+        textBackend: String, speculativeDecoding: Bool
     ) throws -> UnsafeMutableRawPointer {
         var settings: UnsafeMutableRawPointer?
         defer {
             if let settings { _ = lib.engineSettingsDelete(settings) }
         }
         try model.withCString { model in
-            try "npu".withCString { npu in
+            try textBackend.withCString { mainBackend in
                 try "gpu".withCString { gpu in
                     try "cpu".withCString { cpu in
                         var created: UnsafeMutableRawPointer?
                         try Engine.check(
-                            lib.engineSettingsCreate(model, npu, gpu, cpu, &created), lib,
+                            lib.engineSettingsCreate(model, mainBackend, gpu, cpu, &created), lib,
                             "litert_lm_engine_settings_create"
                         )
                         settings = created
@@ -158,10 +190,12 @@ public final class Engine {
                 }
             }
         }
-        try Engine.check(
-            lib.engineSettingsSetLitertDispatchLibDir(settings!, dispatchDir), lib,
-            "litert_lm_engine_settings_set_litert_dispatch_lib_dir"
-        )
+        if textBackend == "npu", let dispatchDir {
+            try Engine.check(
+                lib.engineSettingsSetLitertDispatchLibDir(settings!, dispatchDir), lib,
+                "litert_lm_engine_settings_set_litert_dispatch_lib_dir"
+            )
+        }
         try cacheDir.withCString { cache in
             try Engine.check(
                 lib.engineSettingsSetCacheDir(settings!, cache), lib,

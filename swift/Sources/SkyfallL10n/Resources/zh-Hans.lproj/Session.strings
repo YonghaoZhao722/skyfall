@@ -115,6 +115,7 @@
 // Model badge, pointer and banner
 "model.title" = "本地模型";
 "model.backend" = "NPU 解码 / GPU 视觉处理";
+"model.backend.gpu" = "Metal GPU 解码 / GPU 视觉处理";
 "model.network" = "不发送网络请求";
 "model.hint" = "模型文件、运行后端和网络使用说明";
 "pointer.label" = "指针预览";

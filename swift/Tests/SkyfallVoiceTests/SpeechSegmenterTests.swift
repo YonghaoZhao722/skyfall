@@ -51,9 +51,10 @@ private final class ChunkedDetector: SegmentDetector {
 /// Every sample tells its position (below 1 is silence, from 1 on speech), so
 /// a test can read which audio a segment carries.
 private func audio(silence: Int, speech: Int, tail: Int = 0) -> [Float] {
-    (0..<silence).map { Float($0) / 1_000_000 }
-        + (0..<speech).map { 1 + Float($0) }
-        + [Float](repeating: 0, count: tail)
+    let lead: [Float] = (0..<silence).map { Float($0) / 1_000_000 }
+    let mid: [Float] = (0..<speech).map { 1 + Float($0) }
+    let end = [Float](repeating: 0, count: tail)
+    return lead + mid + end
 }
 
 private func feed(_ samples: [Float], chunk: Int, to segmenter: SpeechSegmenter) -> [SpeechSegment] {

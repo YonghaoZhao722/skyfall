@@ -291,7 +291,7 @@ public final class AppleCandidate {
         // The analyzer consumes its own input format; the converter resamples
         // our 16 kHz buffers into it (the direct AnalyzerInput(buffer:) init
         // traps on a foreign format).
-        let inputConverter = try await AnalyzerInputConverter.converter(compatibleWith: [transcriber])
+        let inputConverter = try await SpeechInputConverter.converter(compatibleWith: [transcriber])
 
         // Result consumer: records every transcript update with its arrival
         // time; `isFinal` marks the settled version of a segment.

@@ -3089,12 +3089,12 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// After the step: put the pointer back where the person left it, unless
     /// they moved it meanwhile.
     private func returnMouse(_ active: ActiveRequest) async {
-        let home = active.withLock {
+        let home = active.withLock { state in
             defer {
-                $0.usesMouse = false
-                $0.mouseHome = nil
+                state.usesMouse = false
+                state.mouseHome = nil
             }
-            return $0.usesMouse ? $0.mouseHome : nil
+            return state.usesMouse ? state.mouseHome : nil
         }
         guard let home else { return }
         let input = liveInput()

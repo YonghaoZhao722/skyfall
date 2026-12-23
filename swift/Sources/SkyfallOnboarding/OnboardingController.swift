@@ -275,6 +275,9 @@ public final class OnboardingController {
                     ).save(in: modelsRoot)
                     readInstalledModel()
                 }
+                if artifact.group == "model" {
+                    removeSupersededModel(installedDest: artifact.dest)
+                }
                 if artifact.group == "tts" {
                     replyModelChanged?()
                 } else {
@@ -415,8 +418,57 @@ public final class OnboardingController {
 
     /// Delete every downloaded artifact; returns the freed space label.
     public func removeDownloadedModels() -> String {
-        let freed = removeFiles(of: lock.artifacts)
+        var freed = removeFiles(of: lock.artifacts)
+        freed += removeOrphanedAlternateModels()
         return l10n.format("removal.freed", table: .onboarding, DownloadFooter.sizeLabel(freed, l10n: l10n))
+    }
+
+    /// Alternate model filenames across OS upgrades (macOS 26 Metal GPU <-> macOS 27 Core AI).
+    private static let alternateModelDest: [String: String] = [
+        SkyfallCore.LITERT_COREAI_MODEL_FILENAME: SkyfallCore.LITERT_GPU_MODEL_FILENAME,
+        SkyfallCore.LITERT_GPU_MODEL_FILENAME: SkyfallCore.LITERT_COREAI_MODEL_FILENAME,
+    ]
+
+    /// After installing a new model file (for example upgrading from macOS 26 to
+    /// macOS 27), remove the superseded backend's `.litertlm` file and its
+    /// compiled cache so 2.5+ GB is not left stranded on disk.
+    private func removeSupersededModel(installedDest: String) {
+        guard let oldDest = Self.alternateModelDest[installedDest] else { return }
+        let fileManager = FileManager.default
+        let root = modelsRoot
+        let oldModel = root.appendingPathComponent(oldDest)
+        let oldStaged = root.appendingPathComponent("staging/\(oldDest)")
+        let cache = root.appendingPathComponent("litert-cache")
+        let hadOldModel = fileManager.fileExists(atPath: oldModel.path)
+            || fileManager.fileExists(atPath: oldStaged.path)
+        for target in [oldModel, oldStaged] where fileManager.fileExists(atPath: target.path) {
+            try? fileManager.removeItem(at: target)
+        }
+        if hadOldModel {
+            if fileManager.fileExists(atPath: cache.path) {
+                try? fileManager.removeItem(at: cache)
+            }
+            state.setPrepareDone(false)
+        }
+    }
+
+    /// Remove any alternate-backend `.litertlm` left behind from an earlier macOS
+    /// version when the user clears all downloaded models.
+    private func removeOrphanedAlternateModels() -> Int64 {
+        let activeDests = Set(lock.model.map(\.dest))
+        let candidates = Set(Self.alternateModelDest.keys).subtracting(activeDests)
+        var freed: Int64 = 0
+        let fileManager = FileManager.default
+        let root = modelsRoot
+        for dest in candidates {
+            for target in [root.appendingPathComponent(dest), root.appendingPathComponent("staging/\(dest)")] {
+                guard fileManager.fileExists(atPath: target.path) else { continue }
+                let size = (try? target.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
+                freed += size
+                try? fileManager.removeItem(at: target)
+            }
+        }
+        return freed
     }
 
     /// Each artifact's real paths: the installed file, or the directory its

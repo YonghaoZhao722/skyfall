@@ -1395,7 +1395,11 @@ struct LocalModelBadgeView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(SkyfallCore.LITERT_MODEL_FILENAME)
                     .font(.caption.monospaced())
-                Text(l10n.string("model.backend", table: .session))
+                Text(l10n.string(
+                    SkyfallCore.LITERT_MODEL_FILENAME == SkyfallCore.LITERT_GPU_MODEL_FILENAME
+                        ? "model.backend.gpu" : "model.backend",
+                    table: .session
+                ))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Text(l10n.string("model.network", table: .session))

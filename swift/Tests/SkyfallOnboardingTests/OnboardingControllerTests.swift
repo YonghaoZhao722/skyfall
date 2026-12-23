@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import SkyfallCore
 import SkyfallOnboarding
 import XCTest
 
@@ -653,5 +654,57 @@ final class OnboardingControllerTests: XCTestCase {
         XCTAssertEqual(subject.status(of: qwenPkg), .notInstalled)
         XCTAssertFalse(subject.manager.isPresent(runtime, modelsRoot: modelsRoot))
         XCTAssertFalse(subject.manager.isPresent(vad, modelsRoot: modelsRoot))
+    }
+
+    func testUpgradeFromMacOS26OffersNewModelAndCleansUpOldGPUModel() async throws {
+        let fm = FileManager.default
+        // Simulate a macOS 26 install that already completed onboarding with the GPU model.
+        let oldGPUModel = modelsRoot.appendingPathComponent(SkyfallCore.LITERT_GPU_MODEL_FILENAME)
+        let oldCache = modelsRoot.appendingPathComponent("litert-cache")
+        try Data(repeating: 1, count: 64).write(to: oldGPUModel)
+        try fm.createDirectory(at: oldCache, withIntermediateDirectories: true)
+        try Data("cached".utf8).write(to: oldCache.appendingPathComponent("graph.bin"))
+
+        let newBody = Data(repeating: 9, count: 128)
+        let newSha = SHA256.hash(data: newBody).map { String(format: "%02x", $0) }.joined()
+        let url = "http://127.0.0.1:1/\(SkyfallCore.LITERT_COREAI_MODEL_FILENAME)"
+        StubDownloadProtocol.reset()
+        StubDownloadProtocol.install(.init(url: url, body: newBody))
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubDownloadProtocol.self]
+
+        let coreAIArtifact = ModelArtifact(
+            id: "gemma-4-E2B-skyfall_coreai_4k",
+            group: "model",
+            name: "Gemma 4 E2B Skyfall (Core AI)",
+            dest: SkyfallCore.LITERT_COREAI_MODEL_FILENAME,
+            archive: nil,
+            url: url,
+            sha256: newSha,
+            bytes: Int64(newBody.count),
+            license: "Apache-2.0",
+            licenseURL: "https://example.com",
+            gated: false
+        )
+        let subject = try controller(
+            [coreAIArtifact],
+            manager: DownloadManager(session: URLSession(configuration: config))
+        )
+        subject.state.markCompleted(OnboardingStep.allCases)
+        subject.state.setAcceptedTerms(true)
+        subject.state.setPrepareDone(true)
+
+        // Upgrading to macOS 27: Core AI model is missing, so onboarding reopens at Download.
+        XCTAssertEqual(subject.launchStep(), .download)
+        XCTAssertTrue(fm.fileExists(atPath: oldGPUModel.path), "old GPU model stays until new model installs")
+
+        // Installing the new Core AI model removes the superseded GPU model and stale cache.
+        let result = await subject.runDownloads(artifacts: [coreAIArtifact])
+        XCTAssertTrue(result.verified)
+        XCTAssertNil(subject.launchStep())
+        XCTAssertTrue(fm.fileExists(atPath: modelsRoot.appendingPathComponent(SkyfallCore.LITERT_COREAI_MODEL_FILENAME).path))
+        XCTAssertFalse(fm.fileExists(atPath: oldGPUModel.path))
+        XCTAssertFalse(fm.fileExists(atPath: oldCache.path))
+        XCTAssertFalse(subject.state.prepareDone)
     }
 }

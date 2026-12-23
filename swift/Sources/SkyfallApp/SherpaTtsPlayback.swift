@@ -40,14 +40,32 @@ private final class SpeakerOutput: ReplyAudioOutput {
 
         if player.engine == nil {
             audio.attach(player)
-            try audio.connectNode(player, to: audio.mainMixerNode, format: format)
+            #if compiler(>=6.4)
+            if #available(macOS 27.0, *) {
+                try audio.connectNode(player, to: audio.mainMixerNode, format: format)
+            } else {
+                audio.connect(player, to: audio.mainMixerNode, format: format)
+            }
+            #else
+            audio.connect(player, to: audio.mainMixerNode, format: format)
+            #endif
             try audio.start()
         }
         guard audio.isRunning else { throw SkyfallVoiceError("Reply output stopped") }
         player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { @Sendable _ in
             Task { @MainActor in played() }
         }
-        if !player.isPlaying { try player.playAudio() }
+        if !player.isPlaying {
+            #if compiler(>=6.4)
+            if #available(macOS 27.0, *) {
+                try player.playAudio()
+            } else {
+                player.play()
+            }
+            #else
+            player.play()
+            #endif
+        }
     }
 
     func stop() {

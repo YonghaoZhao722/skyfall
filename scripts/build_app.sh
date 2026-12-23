@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Assemble build/Skyfall.app from the release build.
 #
-#   scripts/build_app.sh [--release]
+#   scripts/build_app.sh [--release] [--allow-gpu-only]
 #
 # The app is an agent app (LSUIElement): no Dock icon, no app menu bar — its
 # home is the menu bar extra. Bundle id, version and build number come from
@@ -24,10 +24,12 @@ app="$root/build/Skyfall.app"
 bin="$root/swift/.build/release/SkyfallApp"
 
 release=0
+allow_gpu_only=0
 for arg in "$@"; do
 	case "$arg" in
 	--release) release=1 ;;
-	*) echo "usage: scripts/build_app.sh [--release]" >&2; exit 2 ;;
+	--allow-gpu-only) allow_gpu_only=1 ;;
+	*) echo "usage: scripts/build_app.sh [--release] [--allow-gpu-only]" >&2; exit 2 ;;
 	esac
 done
 
@@ -48,11 +50,16 @@ lock="$root/config/runtime.lock"
 icon="$root/assets/AppIcon.icns"
 entitlements="$root/config/Skyfall.entitlements"
 
-[[ -f "$litert_dylib" && -f "$dispatch_dylib" && -f "$sherpa_dylib" && -f "$onnxruntime_dylib" ]] || {
+[[ -f "$litert_dylib" && -f "$sherpa_dylib" && -f "$onnxruntime_dylib" ]] || {
 	echo "runtime dylibs missing: $runtime" >&2
 	echo "run scripts/fetch_runtime.sh first" >&2
 	exit 1
 }
+if [[ ! -f "$dispatch_dylib" && $allow_gpu_only -eq 0 ]]; then
+	echo "missing $dispatch_dylib" >&2
+	echo "run scripts/fetch_runtime.sh first (or pass --allow-gpu-only for local macOS 26 GPU-only builds)" >&2
+	exit 1
+fi
 [[ -f "$icon" ]] || {
 	echo "icon missing: $icon" >&2
 	echo "run scripts/make_icon.sh first" >&2
@@ -73,12 +80,16 @@ verify_lock() {
 		echo "liblitert-lm.dylib sha mismatch: bundle $got, lock $want" >&2
 		exit 1
 	}
-	want="$(grep '^DISPATCH_LIB_SHA256=' "$lock" | cut -d= -f2)"
-	got="$(shasum -a 256 "$dispatch_dylib" | cut -d' ' -f1)"
-	[[ "$want" == "$got" ]] || {
-		echo "libLiteRtDispatch_AppleCoreAI.dylib sha mismatch: bundle $got, lock $want" >&2
-		exit 1
-	}
+	if [[ -f "$dispatch_dylib" ]]; then
+		want="$(grep '^DISPATCH_LIB_SHA256=' "$lock" | cut -d= -f2)"
+		got="$(shasum -a 256 "$dispatch_dylib" | cut -d' ' -f1)"
+		[[ "$want" == "$got" ]] || {
+			echo "libLiteRtDispatch_AppleCoreAI.dylib sha mismatch: bundle $got, lock $want" >&2
+			exit 1
+		}
+	else
+		echo "    note: libLiteRtDispatch_AppleCoreAI.dylib absent (--allow-gpu-only: Metal GPU backend only)"
+	fi
 	want="$(grep '^LIBSHERPA_SHA256=' "$lock" | cut -d= -f2)"
 	got="$(shasum -a 256 "$sherpa_dylib" | cut -d' ' -f1)"
 	[[ "$want" == "$got" ]] || {
@@ -111,11 +122,12 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Frameworks"
 cp "$bin" "$app/Contents/MacOS/Skyfall"
 cp "$litert_dylib" "$app/Contents/Frameworks/liblitert-lm.dylib"
-cp "$dispatch_dylib" "$app/Contents/Frameworks/libLiteRtDispatch_AppleCoreAI.dylib"
+[[ -f "$dispatch_dylib" ]] && cp "$dispatch_dylib" "$app/Contents/Frameworks/libLiteRtDispatch_AppleCoreAI.dylib"
 cp "$sherpa_dylib" "$app/Contents/Frameworks/libsherpa-onnx-c-api.dylib"
 cp "$onnxruntime_dylib" "$app/Contents/Frameworks/libonnxruntime.dylib"
 cp "$icon" "$app/Contents/Resources/AppIcon.icns"
 cp "$root/config/models.lock" "$app/Contents/Resources/models.lock"
+[[ -f "$root/config/models-macos26.lock" ]] && cp "$root/config/models-macos26.lock" "$app/Contents/Resources/models-macos26.lock"
 cp "$root/keymap.json" "$app/Contents/Resources/keymap.json"
 
 # SwiftPM resource bundles (e.g. skyfall_SkyfallOnboarding.bundle, which

@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/PycKamil/skyfall/releases/latest"><strong>Download for macOS</strong></a><br>
-  <sub>Alpha · Apple silicon · macOS 27 or later · downloads a 3.2 GB model during setup</sub>
+  <sub>Alpha · Apple silicon · macOS 27+ (experimental macOS 26 GPU support) · downloads a local model during setup</sub>
 </p>
 
 <p align="center">
@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/platform-macOS%2027+-111827?style=flat-square" alt="macOS 27 and later">
+  <img src="https://img.shields.io/badge/platform-macOS%2027+%20%7C%2026%20exp.-111827?style=flat-square" alt="macOS 27 and later (experimental macOS 26 support)">
   <img src="https://img.shields.io/badge/language-Swift%206-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6">
   <img src="https://img.shields.io/badge/inference-on--device-16875b?style=flat-square" alt="On-device inference">
   <img src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-52606d?style=flat-square" alt="MIT or Apache 2.0 license">
@@ -90,11 +90,12 @@ wordmark to snap back), a settings window, and an onboarding window that walks
 a first-time user through:
 
 1. **Welcome** — what the agent is and what stays on the Mac.
-2. **Download** — the required Gemma 4 E2B Core AI model (~3.2 GB), then
+2. **Download** — the required Gemma 4 E2B Core AI model (~3.2 GB on macOS 27+,
+   or the ~2.5 GB Metal GPU model on macOS 26), then
    choose the recommended Parakeet voice model (~500 MB) or skip voice for
    now. Only selected files download; Settings › Models
    downloads, resumes or removes each model later. Downloads use the URLs and SHA-256
-   hashes pinned in `config/models.lock`, with resume, checksum verification
+   hashes pinned in `config/models.lock` (and `config/models-macos26.lock` on macOS 26), with resume, checksum verification
    and disk-space checks.
 3. **Prepare** — first-run device compilation (~25 s cold, cached after).
 4. **Permissions** — Accessibility (tree walk; "System & App Protection
@@ -160,9 +161,12 @@ can return to it from the privacy prompts and System Settings.
   a Gemma 4 E2B fine-tuned on Skyfall's prompts, Core AI 4k context
   (`gemma-4-E2B-skyfall_coreai_4k.litertlm`), downloaded by onboarding into
   `~/Library/Application Support/Skyfall/models/` and verified against
-  `config/models.lock`. For development from the repository, the same file is
-  expected at `models/` (gitignored) plus the runtime dylibs in
-  `.venv-litert/`.
+  `config/models.lock`. On macOS 26 (experimental), Skyfall falls back to
+  LiteRT-LM's Metal GPU backend with Google's official
+  [Gemma 4 E2B](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm)
+  bundle (`gemma-4-E2B-it.litertlm`, pinned in `config/models-macos26.lock`).
+  For development from the repository, the same file is expected at `models/`
+  (gitignored) plus the runtime dylibs in `.venv-litert/`.
 - **Runtime libraries:** `scripts/fetch_runtime.sh` downloads the pinned PyPI
   wheels (LiteRT-LM + Apple Core AI dispatch) and the sherpa-onnx 2.0.4
   macOS arm64 tarball, extracts the four dylibs the bundle ships into
@@ -180,11 +184,14 @@ warm engine the model loads in ~2–3 s from the persistent cache under
 
 ## Building and running
 
-Requirements: an Apple silicon Mac on macOS 27 or later (the Neural Engine
-runtime needs it), a Swift 6.4+ toolchain (Xcode 27+), **Accessibility**
-permission for your terminal (live tree walk) and **Screen Recording** for
-capture. The package dependencies are `swift-argument-parser` and
-[`AppUpdater`](https://github.com/mxcl/AppUpdater) (updates from GitHub releases).
+Requirements: an Apple silicon Mac on macOS 27 or later (recommended; uses the
+Apple Neural Engine) with Xcode 27+ / Swift 6.4+. macOS 26 is supported
+**experimentally** via LiteRT-LM's Metal GPU backend (Xcode 26.2+ / Swift 6.2+;
+pass `--allow-gpu-only` to `scripts/build_app.sh` when assembling a local
+macOS 26 build without the Core AI dispatch library). You also need
+**Accessibility** permission for your terminal (live tree walk) and **Screen
+Recording** for capture. The package dependencies are `swift-argument-parser`
+and [`AppUpdater`](https://github.com/mxcl/AppUpdater) (updates from GitHub releases).
 
 ```sh
 cd swift
