@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import Foundation
 import SkyfallCore
@@ -243,6 +244,78 @@ public final class UnifiedVoiceSession {
         appleEngine?.updateScreenHints(terms)
     }
 
+    /// Compose prioritized per-utterance hotwords for Qwen3-ASR: user custom
+    /// words, visible foreground screen terms, running apps, Dock apps, then
+    /// other user-installed third-party apps within the token-safe budget.
+    nonisolated public static func composeQwen3Hotwords(
+        customWords: [String],
+        screenHints: [String],
+        runningApps: [String],
+        dockApps: [String],
+        installedApps: [String],
+        maxTerms: Int = HotwordEchoGuard.defaultMaxTerms,
+        maxChars: Int = HotwordEchoGuard.defaultMaxChars
+    ) -> [String] {
+        let combined = customWords
+            + Array(screenHints.prefix(24))
+            + runningApps
+            + dockApps
+            + installedApps
+        return HotwordEchoGuard.sanitize(combined, maxTerms: maxTerms, maxChars: maxChars)
+    }
+
+    private func qwen3Hotwords(forPartial: Bool) -> [String] {
+        guard kind == .qwen3ASR else { return [] }
+        let custom = Array(Set(CustomWords.load().values)).sorted()
+        let running = Self.runningThirdPartyAppNames()
+        if forPartial {
+            return Self.composeQwen3Hotwords(
+                customWords: custom,
+                screenHints: Array(screenHints.prefix(12)),
+                runningApps: running,
+                dockApps: [],
+                installedApps: [],
+                maxTerms: 20,
+                maxChars: 240
+            )
+        }
+        return Self.composeQwen3Hotwords(
+            customWords: custom,
+            screenHints: screenHints,
+            runningApps: running,
+            dockApps: Self.dockPinnedAppNames(),
+            installedApps: AppIndex.shared.userInstalledNames(limit: 80)
+        )
+    }
+
+    private static func runningThirdPartyAppNames() -> [String] {
+        NSWorkspace.shared.runningApplications.compactMap { app -> String? in
+            guard app.activationPolicy == .regular,
+                  let name = app.localizedName, !name.isEmpty
+            else { return nil }
+            if let path = app.bundleURL?.path, path.hasPrefix("/System/") { return nil }
+            return name
+        }
+    }
+
+    private static func dockPinnedAppNames() -> [String] {
+        guard let entries = UserDefaults(suiteName: "com.apple.dock")?.array(forKey: "persistent-apps")
+                as? [[String: Any]]
+        else { return [] }
+        return entries.compactMap { entry -> String? in
+            guard let tileData = entry["tile-data"] as? [String: Any],
+                  let label = tileData["file-label"] as? String, !label.isEmpty
+            else { return nil }
+            if let fileData = tileData["file-data"] as? [String: Any],
+               let urlString = fileData["_CFURLString"] as? String,
+               urlString.contains("/System/")
+            {
+                return nil
+            }
+            return label
+        }
+    }
+
     /// Flush buffered audio and emit any remaining utterance.
     public func flush() async {
         await feeder.drain()
@@ -380,11 +453,12 @@ public final class UnifiedVoiceSession {
     private func decodeParakeetPartial(_ samples: [Float], generation: Int, settled: Bool) async {
         defer { partialDecoding = false }
         guard generation == partialGeneration, let engine = parakeetEngine else { return }
+        let hotwords = qwen3Hotwords(forPartial: true)
         let started = uptimeMs()
         let text: String
         do {
             text = try await Task.detached(priority: .userInitiated) {
-                try engine.recognizer.transcribe(samples)
+                try engine.recognizer.transcribe(samples, hotwords: hotwords)
             }.value
         } catch {
             return
@@ -397,6 +471,7 @@ public final class UnifiedVoiceSession {
 
     private func enqueueParakeetFinal(_ samples: [Float]) {
         guard !samples.isEmpty, let engine = parakeetEngine else { return }
+        let hotwords = qwen3Hotwords(forPartial: false)
         let previous = decodeTail
         let closed = uptimeMs()
         // The segment starts with audio from before the speech.
@@ -409,7 +484,7 @@ public final class UnifiedVoiceSession {
             let text: String
             do {
                 text = try await Task.detached(priority: .userInitiated) {
-                    try engine.recognizer.transcribe(samples)
+                    try engine.recognizer.transcribe(samples, hotwords: hotwords)
                 }.value
             } catch {
                 return

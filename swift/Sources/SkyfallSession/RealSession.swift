@@ -1359,6 +1359,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             silenceMs: vadSilenceMs,
             partialIntervalMs: partialIntervalMs
         )
+        if usesScreenWords, !screenWords.current.isEmpty {
+            await session.updateScreenHints(screenWords.current)
+        }
         let feeder = session.feeder
         withLock {
             voiceSession = session
@@ -1841,7 +1844,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             let tree = try? self.treeFreshness.liveTree(frontPid: target.pid, excludePid: self.ownPid)
             self.withLock { self.prefetchingTree = false }
             if let elements = tree?.tree.elements {
-                if voiceEngineKind == .appleSpeechAnalyzer { screenWords.note(Self.screenWords(of: elements, in: target)) }
+                if usesScreenWords { screenWords.note(Self.screenWords(of: elements, in: target)) }
                 self.prefill(elements, target: target)
             }
         }
@@ -1849,15 +1852,19 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
 
     // MARK: Names on the screen, for the speech recognizer
 
+    private var usesScreenWords: Bool {
+        voiceEngineKind == .appleSpeechAnalyzer || voiceEngineKind == .qwen3ASR
+    }
+
     private static func screenWords(of elements: [Element], in target: TargetInfo) -> ScreenWords.Found {
         ScreenWords.Found(pid: pid_t(target.pid), words: ScreenVocabulary.extract(
             elements: elements, appName: target.appName, windowTitle: target.location
         ))
     }
 
-    /// Follow the front app and window. Only Apple's recognizer takes hints.
+    /// Follow the front app and window for engines that accept screen hints.
     private func watchScreenWords() {
-        guard voiceEngineKind == .appleSpeechAnalyzer, treeFileOverride == nil, screenProbeOverride == nil else { return }
+        guard usesScreenWords, treeFileOverride == nil, screenProbeOverride == nil else { return }
         screenWords.start(ownPid: pid_t(ownPid))
         treeFreshness.onWindowChange = { [weak self] in self?.screenWords.refresh() }
         screenWords.refresh()
@@ -1866,7 +1873,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Whether the screen may be read with nothing said yet: only while what is
     /// said next would be a request, and not while one is running.
     private func mayReadScreenWords() -> Bool {
-        guard voiceEngineKind == .appleSpeechAnalyzer, treeFileOverride == nil, screenProbeOverride == nil else { return false }
+        guard usesScreenWords, treeFileOverride == nil, screenProbeOverride == nil else { return false }
         let activation = voiceSettings.activation
         return withLock {
             guard micEnabled, mic != nil, request == nil else { return false }

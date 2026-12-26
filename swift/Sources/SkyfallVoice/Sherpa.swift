@@ -53,6 +53,7 @@ public final class SherpaLibrary {
     let destroyOfflineRecognizer: @convention(c) (OpaquePointer?) -> Void
     let createOfflineStream: @convention(c) (OpaquePointer?) -> OpaquePointer?
     let destroyOfflineStream: @convention(c) (OpaquePointer?) -> Void
+    let offlineStreamSetOption: @convention(c) (OpaquePointer?, UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> Void
     let acceptWaveformOffline: @convention(c) (OpaquePointer?, Int32, UnsafePointer<Float>, Int32) -> Void
     let decodeOfflineStream: @convention(c) (OpaquePointer?, OpaquePointer?) -> Void
     let getOfflineStreamResult: @convention(c) (OpaquePointer?) -> UnsafePointer<SherpaOnnxOfflineRecognizerResult>?
@@ -86,6 +87,7 @@ public final class SherpaLibrary {
         destroyOfflineRecognizer = try symbol("SherpaOnnxDestroyOfflineRecognizer")
         createOfflineStream = try symbol("SherpaOnnxCreateOfflineStream")
         destroyOfflineStream = try symbol("SherpaOnnxDestroyOfflineStream")
+        offlineStreamSetOption = try symbol("SherpaOnnxOfflineStreamSetOption")
         acceptWaveformOffline = try symbol("SherpaOnnxAcceptWaveformOffline")
         decodeOfflineStream = try symbol("SherpaOnnxDecodeOfflineStream")
         getOfflineStreamResult = try symbol("SherpaOnnxGetOfflineStreamResult")
@@ -246,8 +248,32 @@ public final class SherpaRecognizer {
     static let edgeSilenceSamples = 8000
 
     /// Decode one utterance (mono float samples at 16 kHz).
-    public func transcribe(_ samples: [Float]) throws -> String {
+    /// When `hotwords` is non-empty on `.qwen3ASR`, passes them per-stream via
+    /// `SherpaOnnxOfflineStreamSetOption("hotwords", ...)` and applies
+    /// `HotwordEchoGuard` to prevent hotword-list echo tails or empty drops.
+    public func transcribe(_ samples: [Float], hotwords: [String] = []) throws -> String {
         guard !samples.isEmpty else { return "" }
+        guard model == .qwen3ASR, !hotwords.isEmpty else {
+            return try transcribeRaw(samples, hotwordsCSV: nil)
+        }
+        let (csv, cleanTerms) = HotwordEchoGuard.formatCSV(hotwords)
+        guard !csv.isEmpty else {
+            return try transcribeRaw(samples, hotwordsCSV: nil)
+        }
+        let biased = try transcribeRaw(samples, hotwordsCSV: csv)
+        if biased.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return try transcribeRaw(samples, hotwordsCSV: nil)
+        }
+        if let tail = HotwordEchoGuard.detectEchoTail(in: biased, terms: cleanTerms),
+           tail.needsPlainVerification
+        {
+            let plain = (try? transcribeRaw(samples, hotwordsCSV: nil)) ?? ""
+            return HotwordEchoGuard.reconcile(hotwordText: biased, plainText: plain, tail: tail)
+        }
+        return biased
+    }
+
+    private func transcribeRaw(_ samples: [Float], hotwordsCSV: String?) throws -> String {
         // Parakeet mishears or drops words at the very edge of the audio, and
         // now and then writes English in another alphabet: give it silence on
         // both sides (with the longer lead-in, on real commands: 17.8 % ->
@@ -255,10 +281,17 @@ public final class SherpaRecognizer {
         let edge = [Float](repeating: 0, count: model == .parakeet ? Self.edgeSilenceSamples : 0)
         return try (edge + samples + edge).withUnsafeBufferPointer { buffer in
             guard let base = buffer.baseAddress else { return "" }
-            var stream: OpaquePointer?
-            stream = library.createOfflineStream(handle)
-            guard let stream else { throw SkyfallVoiceError("CreateOfflineStream failed") }
+            guard let stream = library.createOfflineStream(handle) else {
+                throw SkyfallVoiceError("CreateOfflineStream failed")
+            }
             defer { library.destroyOfflineStream(stream) }
+            if let hotwordsCSV, !hotwordsCSV.isEmpty {
+                "hotwords".withCString { keyPtr in
+                    hotwordsCSV.withCString { valPtr in
+                        library.offlineStreamSetOption(stream, keyPtr, valPtr)
+                    }
+                }
+            }
             library.acceptWaveformOffline(stream, 16000, base, Int32(buffer.count))
             library.decodeOfflineStream(handle, stream)
             guard let result = library.getOfflineStreamResult(stream) else {

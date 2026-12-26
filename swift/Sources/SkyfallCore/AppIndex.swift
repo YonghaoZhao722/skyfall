@@ -461,6 +461,19 @@ public struct AppIndex: Sendable {
             .filter { seen.insert($0).inserted }.prefix(limit).map { $0 }
     }
 
+    /// Third-party user-installed app names (excluding `/System/` built-ins),
+    /// for ASR hotword lists where OS utilities would waste token budget.
+    public func userInstalledNames(limit: Int) -> [String] {
+        var seen = Set<String>()
+        return apps.compactMap { app -> String? in
+            guard let url = app.url, !url.hasPrefix("/System/") else { return nil }
+            guard AppIndex.defaultScanDirs.contains(where: { url.hasPrefix($0.path + "/") }) else {
+                return nil
+            }
+            return seen.insert(app.name).inserted ? app.name : nil
+        }.prefix(limit).map { $0 }
+    }
+
     /// Resolve by bundle id (frontmost-app keymap lookup).
     public func app(bundleId: String) -> AppRef? {
         apps.first { $0.bundleId == bundleId }
